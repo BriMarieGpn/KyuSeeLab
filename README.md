@@ -1,10 +1,10 @@
 # KyuSeeLab | Judge setup guide
 
-KyuSeeLab is a local web application for checking campus computer availability, viewing installed software, and reporting workstation issues. The package contains the frontend, Java backend, database scripts, and sample inventory.
+KyuSeeLab is a local web application for checking campus computer availability, viewing installed software, and reporting workstation issues. This repository contains the frontend, Java backend, database scripts, and sample inventory.
 
 ## 1. Before you begin
 
-- Extract `KyuSeeLab-login-fix.zip`. Open the extracted `KyuSeeLab` folder containing `pom.xml` and the `sql` directory.
+- On GitHub, select **Code**, copy the HTTPS URL, and run `git clone <repository-url>` with the copied URL. Open the cloned folder containing `pom.xml` and the `sql` directory. If you already cloned the repository, open that folder.
 - Install a **Java 21 JDK**, **Apache Maven 3**, and **MySQL Server 8.0**. MySQL Workbench is optional and can be used to run the SQL scripts.
 - Start MySQL Server using your system's service manager. This guide assumes MySQL listens on port **3306** and you have a local MySQL administrator account for setup.
 - Have internet access on the first Maven run so it can download the Java dependencies. Bootstrap is included in the project.
