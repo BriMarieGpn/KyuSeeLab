@@ -8,7 +8,7 @@
     <properties>
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
         <maven.compiler.release>21</maven.compiler.release>
-        <exec.mainClass>com.kyuseelab.kyuseelab.KyuSeeLab</exec.mainClass>
+        <exec.mainClass>com.kyuseelab.KyuSeeLab</exec.mainClass>
     </properties>
     <dependencies>
         <!-- Javalin web framework -->
