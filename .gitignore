@@ -1,0 +1,21 @@
+# Maven build output
+target/
+
+# Local environment configuration
+.env
+.env.*
+!.env.example
+
+.idea/
+.vscode/
+nbproject/private/
+*.iml
+
+# Java and system files
+*.class
+*.log
+hs_err_pid*
+
+# Operating system files
+.DS_Store
+Thumbs.db
