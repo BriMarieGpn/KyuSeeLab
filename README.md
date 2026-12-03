@@ -1,60 +1,44 @@
-# KyuSeeLab
+# KyuSeeLab | Judge setup guide
 
-KyuSeeLab is a local laboratory inventory and issue-reporting application for students and laboratory personnel.
+KyuSeeLab is a local web application for checking campus computer availability, viewing installed software, and reporting workstation issues. The package contains the frontend, Java backend, database scripts, and sample inventory.
 
-The Java server serves both the web interface and API at `http://127.0.0.1:7070`.
+## 1. Before you begin
 
-## Demo requirements
+- Extract `KyuSeeLab-login-fix.zip`. Open the extracted `KyuSeeLab` folder containing `pom.xml` and the `sql` directory.
+- Install a **Java 21 JDK**, **Apache Maven 3**, and **MySQL Server 8.0**. MySQL Workbench is optional and can be used to run the SQL scripts.
+- Start MySQL Server using your system's service manager. This guide assumes MySQL listens on port **3306** and you have a local MySQL administrator account for setup.
+- Have internet access on the first Maven run so it can download the Java dependencies. Bootstrap is included in the project.
 
-Install or start:
+Open a terminal in the extracted project folder and check that both `java -version` and `mvn -version` report Java 21. If Maven reports a different Java version, set `JAVA_HOME` to your Java 21 JDK and reopen the terminal.
 
-- **Java 21 JDK**
-- **Apache Maven**
-- **MySQL Server 8 or newer**
-- **MySQL Workbench** (optional, but recommended for setup)
+## 2. Set up the database once
 
-Confirm the tools are available in PowerShell:
+Connect to your local MySQL instance as an administrator, either through MySQL Workbench or by running `mysql -u root -p` from the project folder. Use your own administrator username if it differs.
 
-```powershell
-java -version
-mvn -version
-```
-
-Both commands should report Java 21 and Maven successfully.
-
-## 1. Prepare the database
-
-Open MySQL Workbench and connect as an administrator.
-
-Open the project folder in PowerShell:
-
-```powershell
-cd "C:\path\to\KyuSeeLab"
-```
-
-In MySQL Workbench, run these files in order:
-
-1. `sql/create_database.sql`
-2. `sql/schema.sql`
-3. `sql/seed_inventory.sql` (demo data: 4 laboratories and 96 workstations)
-
-Run `seed_inventory.sql` only once. It is intended for a fresh database.
-
-Create a dedicated MySQL application account:
+In Workbench, open and execute each SQL file in this order. In the MySQL command-line client, use these commands from its `mysql>` prompt:
 
 ```sql
-CREATE USER IF NOT EXISTS 'kyuseelab_app'@'localhost'
-IDENTIFIED BY 'Choose-A-Strong-Password';
-
-GRANT SELECT, INSERT, UPDATE, DELETE ON KyuSeeLab.*
-TO 'kyuseelab_app'@'localhost';
+SOURCE sql/create_database.sql;
+SOURCE sql/schema.sql;
+SOURCE sql/seed_inventory.sql;
 ```
 
-Replace `Choose-A-Strong-Password` with a password known to the judge or demo operator.
+Run the seed script once on a fresh KyuSeeLab database. It loads four sample labs and 96 sample workstations so the demo has data to explore. Skip that script if your database already has an inventory.
 
-## 2. Configure the database connection
+Then run the SQL below in the same administrator connection. Replace `<choose-a-unique-password>` with your own database application password. You will enter this password again in step 3.
 
-Open PowerShell in the project folder containing `pom.xml`, then run:
+```sql
+CREATE USER 'kyuseelab_app'@'localhost' IDENTIFIED BY '<choose-a-unique-password>';
+GRANT SELECT, INSERT, UPDATE, DELETE ON KyuSeeLab.* TO 'kyuseelab_app'@'localhost';
+```
+
+If that MySQL account already exists, use its existing password and check that it has the four permissions above. Exit the MySQL command-line client with `exit` before continuing.
+
+## 3. Configure the app connection
+
+Run the commands for your operating system in the **project terminal**. Keep that terminal open for the remaining steps. Replace `3306` in the URL if your MySQL server uses a different port.
+
+**Windows PowerShell**
 
 ```powershell
 $env:DB_URL = 'jdbc:mysql://127.0.0.1:3306/KyuSeeLab'
@@ -62,121 +46,62 @@ $env:DB_USER = 'kyuseelab_app'
 $env:DB_PASSWORD = [System.Net.NetworkCredential]::new('', (Read-Host 'MySQL application password' -AsSecureString)).Password
 ```
 
-Change `DB_URL` if MySQL uses a different host or port.
+**macOS or Linux using Bash**
 
-These environment variables apply only to the current PowerShell session. Keep that window open while running the app.
+```bash
+export DB_URL='jdbc:mysql://127.0.0.1:3306/KyuSeeLab'
+export DB_USER='kyuseelab_app'
+read -r -s -p 'MySQL application password: ' DB_PASSWORD
+printf '\n'
+export DB_PASSWORD
+```
 
-## 3. Create the demonstration personnel account
+## 4. Create a lab personnel account
 
-In the same PowerShell session, run:
+This one-time step lets you test the personnel side. Run the following Maven command on any platform to compile the code and generate its classpath.
+
+```text
+mvn compile org.apache.maven.plugins:maven-dependency-plugin:3.7.0:build-classpath "-Dmdep.outputFile=target/classpath.txt"
+```
+
+In the same interactive terminal, choose the command for your operating system. When prompted, choose an application password of at least 8 characters. This is the password you will use on the website under **Lab personnel** with ID `lab-admin`.
+
+**Windows PowerShell**
 
 ```powershell
-mvn compile org.apache.maven.plugins:maven-dependency-plugin:3.7.0:build-classpath "-Dmdep.outputFile=target/classpath.txt"
 $dependencies = (Get-Content target/classpath.txt -Raw).Trim()
 java -cp "target/classes;$dependencies" com.kyuseelab.WorkspaceApi lab-admin "Lab administrator"
 ```
 
-Enter a strong personnel password at the masked prompt. Use the same account for all judge demonstrations:
+**macOS or Linux using Bash**
 
-- Personnel ID: `lab-admin`
-- Personnel name: `Lab administrator`
-- Password: the password entered during account creation
-
-The staff password is separate from the MySQL application password.
-
-## 4. Start KyuSeeLab
-
-### Recommended method
-
-In the PowerShell session where the database variables are set:
-
-```powershell
-.\Start-KyuSeeLab.ps1
+```bash
+java -cp "target/classes:$(cat target/classpath.txt)" com.kyuseelab.WorkspaceApi lab-admin "Lab administrator"
 ```
 
-If PowerShell blocks local scripts, allow this specific script for the session:
+If you already created that account, reuse its credentials or choose a different staff ID in the command.
 
-```powershell
-Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass
-.\Start-KyuSeeLab.ps1
-```
+## 5. Run and try the system
 
-Wait until Maven/Java prints that the server started.
+1. In the same project terminal, run `mvn compile exec:java` and leave the terminal open. Wait for Javalin to print the localhost address.
+2. Open [KyuSeeLab](http://127.0.0.1:7070) in a browser. Check [API health](http://127.0.0.1:7070/api/health) for `"status":"ok"` to verify the database connection.
+3. Select **Student** and click **Create a student account**. Use an unused sample ID in the format `24-12345`, a name, a program, and a password of at least 8 characters. Sign in with the ID and password you chose.
+4. From **Laboratory map**, select a workstation, open **View PC details**, and choose **Report an issue**. Submit a sample description.
+5. Sign out, select **Lab personnel**, and sign in with the staff account you created. Open **Issue reports**, select the report, mark it **Resolved**, and save an update. You can also explore **PC & applications**.
+6. Sign back in as the student to see the report status and remarks on the dashboard.
 
-### Alternative method
+## 6. Close and restart the system
 
-```powershell
-mvn compile exec:java
-```
+Sign out in the browser. In the terminal running Maven, press **Ctrl+C**. On Windows, confirm with **Y** if asked to terminate the batch job. Close the browser tab and terminal. Accounts, inventory changes, and reports remain in MySQL.
 
-## 5. Open and verify the application
-
-Open:
-
-- [KyuSeeLab web app](http://127.0.0.1:7070)
-- [Database health check](http://127.0.0.1:7070/api/health)
-
-The health check should return `"status":"ok"`.
-
-The browser can be left open while the PowerShell server window remains running.
-
-## Demonstration flow
-
-1. On the sign-in page, select **Create a student account**.
-2. Register with:
-   - Student ID in `24-01234` format
-   - Full name
-   - Program
-   - Password of at least 8 characters
-3. Sign in with the student account.
-4. Open a laboratory, choose a workstation, and submit an issue report.
-5. Sign out and sign in as:
-   - Account type: **Lab personnel**
-   - Personnel ID: `lab-admin`
-   - Personnel password: the password created earlier
-6. Open **Issue reports**, select the report, and change its status or remarks.
-7. Laboratory personnel can also add, edit, or remove workstation records and manage installed applications.
-8. Sign out, sign back in as the student, and confirm the updated report appears on the dashboard.
-
-## Using a different port
-
-If port 7070 is already occupied:
-
-```powershell
-.\Start-KyuSeeLab.ps1 -Port 7071
-```
-
-Then open `http://127.0.0.1:7071`.
-
-## Stop the application
-
-In the PowerShell server window, press `Ctrl+C`.
+To run the app again, make sure MySQL is running, repeat step 3 in a fresh terminal, and start the app using step 5. The SQL setup and account creation are one-time steps.
 
 ## Troubleshooting
 
-### `DB_URL`, `DB_USER`, or `DB_PASSWORD` is missing
-
-Run the connection-variable commands in section 2, then restart the server.
-
-### Health check returns database connection failed
-
-- Confirm MySQL Server is running.
-- Confirm `KyuSeeLab` exists.
-- Confirm the application MySQL account and password are correct.
-- Confirm `sql/create_database.sql` and `sql/schema.sql` were executed.
-
-### Port 7070 is already in use
-
-Stop the existing KyuSeeLab process or start the app on another port using `-Port 7071`.
-
-### The personnel account already exists
-
-The example account is intentionally created once. Re-run the account command only if it should be replaced or the database was reset.
-
-### Student ID is rejected
-
-Student IDs must match the format `24-01234`:
-
-- exactly two digits
-- a hyphen
-- exactly five digits
+| Symptom | What to check |
+| --- | --- |
+| Website does not open | Keep the Maven terminal open and use the localhost URL it prints. The app must be served by Java. |
+| Health endpoint returns `503` | Check that MySQL is running, then verify the database name, port, application username and password, and the user’s permissions. Repeat step 3 and restart Java. |
+| Health is OK, but the workspace fails to load | Confirm that `sql/schema.sql` was executed against the same database configured in `DB_URL`. If the lab map is empty on a fresh setup, run the optional inventory seed script. |
+| Sign-in says “Check your ID and password” | Select the correct role and use the password you set for that website account. The MySQL password is only for the database connection. |
+| Port 7070 is already in use | Stop your previous KyuSeeLab session, or set `$env:KYUSEELAB_PORT = '7071'` in PowerShell or `export KYUSEELAB_PORT=7071` in Bash before starting Maven. Then open [port 7071](http://127.0.0.1:7071). |
