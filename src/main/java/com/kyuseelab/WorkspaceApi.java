@@ -3,6 +3,8 @@ package com.kyuseelab;
 import com.password4j.Password;
 import io.javalin.config.JavalinConfig;
 import io.javalin.http.Context;
+import java.net.URI;
+import java.net.URISyntaxException;
 import java.nio.charset.StandardCharsets;
 import java.sql.Connection;
 import java.sql.PreparedStatement;
@@ -24,19 +26,27 @@ public final class WorkspaceApi {
     private WorkspaceApi() {}
 
     public record User(String id, String name, String program, String role) {}
-    public record Lab(int id, String name, String location, boolean maintenance) {}
+    public record Campus(int id, String name) {}
+    public record Lab(int id, int campusId, String name, String location, boolean maintenance) {}
     public record Application(String name, boolean installed) {}
     public record Computer(String id, int labId, String number, String status, String specs,
                            List<Application> applications, String updatedAt) {}
-    public record Report(long id, int labId, String number, String title, String description,
+    public record Report(long id, Integer labId, Integer campusId, String labName, String campusName,
+                         String number, String title, String description,
                          String category, String status, String studentId, String studentName,
                          String remarks, String createdAt) {}
     public record Login(String id, String role, String password) {}
     public record Registration(String id, String name, String program, String password) {}
     public record Issue(String computerId, String description, String category) {}
     public record ReportUpdate(String status, String remarks) {}
+    public record MaintenanceContact(long id, String name, String phone, String facebookUrl,
+                                     String instagramUrl, String otherSocialUrl, boolean available) {}
+    public record MaintenanceContactInput(String name, String phone, String facebookUrl,
+                                          String instagramUrl, String otherSocialUrl, boolean available) {}
     public record ComputerInput(String number, int labId, String status, String specs,
                                 List<Application> applications) {}
+    public record CampusInput(String name) {}
+    public record LaboratoryInput(int campusId, String name, String location, boolean maintenance) {}
 
     private static final class Problem extends RuntimeException {
         final int status;
@@ -74,8 +84,16 @@ public final class WorkspaceApi {
         });
         config.routes.post("/api/accounts", WorkspaceApi::register);
         config.routes.get("/api/workspace", WorkspaceApi::workspace);
+        config.routes.post("/api/campuses", WorkspaceApi::createCampus);
+        config.routes.put("/api/campuses/{id}", WorkspaceApi::updateCampus);
+        config.routes.delete("/api/campuses/{id}", WorkspaceApi::removeCampus);
+        config.routes.post("/api/laboratories", WorkspaceApi::createLaboratory);
+        config.routes.delete("/api/laboratories/{id}", WorkspaceApi::removeLaboratory);
         config.routes.post("/api/reports", WorkspaceApi::submitIssue);
         config.routes.put("/api/reports/{id}", WorkspaceApi::updateReport);
+        config.routes.post("/api/maintenance-contacts", WorkspaceApi::createMaintenanceContact);
+        config.routes.put("/api/maintenance-contacts/{id}", WorkspaceApi::updateMaintenanceContact);
+        config.routes.delete("/api/maintenance-contacts/{id}", WorkspaceApi::removeMaintenanceContact);
         config.routes.post("/api/computers", ctx -> saveComputer(ctx, null));
         config.routes.put("/api/computers/{id}", ctx -> saveComputer(ctx, id(ctx.pathParam("id"))));
         config.routes.delete("/api/computers/{id}", WorkspaceApi::removeComputer);
@@ -134,6 +152,9 @@ public final class WorkspaceApi {
         Login request = body(ctx, Login.class);
         String role = choice(request.role(), Set.of("student", "staff"), "Choose an account type.");
         String accountId = field(request.id(), 24, "Enter your account ID.");
+        if ("student".equals(role) && !accountId.matches("\\d{2}-\\d{4}")) {
+            throw new Problem(400, "Use the student ID format 25-0579.");
+        }
         User user;
         try (Connection connection = Database.getConnection();
              PreparedStatement query = connection.prepareStatement("SELECT id, name, program, role, password_hash FROM users WHERE id = ? AND role = ?")) {
@@ -156,8 +177,8 @@ public final class WorkspaceApi {
 
     private static void register(Context ctx) throws SQLException {
         Registration request = body(ctx, Registration.class);
-        String accountId = field(request.id(), 24, "Enter your student ID.");
-        if (!accountId.matches("\\d{2}-\\d{5}")) throw new Problem(400, "Use the student ID format 24-01234.");
+        String accountId = field(request.id(), 7, "Enter your student ID.");
+        if (!accountId.matches("\\d{2}-\\d{4}")) throw new Problem(400, "Use the student ID format 25-0579.");
         String name = field(request.name(), 90, "Enter your full name.");
         String program = field(request.program(), 90, "Enter your program.");
         String passwordHash = hashPassword(request.password());
@@ -202,10 +223,15 @@ public final class WorkspaceApi {
         try (Connection connection = Database.getConnection()) {
             connection.setReadOnly(true);
             connection.setAutoCommit(false);
+            List<Campus> campuses = new ArrayList<>();
+            try (Statement statement = connection.createStatement();
+                 ResultSet result = statement.executeQuery("SELECT id, name FROM campuses ORDER BY name")) {
+                while (result.next()) campuses.add(new Campus(result.getInt(1), result.getString(2)));
+            }
             List<Lab> labs = new ArrayList<>();
             try (Statement statement = connection.createStatement();
-                 ResultSet result = statement.executeQuery("SELECT id, name, location, maintenance FROM laboratories ORDER BY id")) {
-                while (result.next()) labs.add(new Lab(result.getInt(1), result.getString(2), result.getString(3), result.getBoolean(4)));
+                 ResultSet result = statement.executeQuery("SELECT id, campus_id, name, location, maintenance FROM laboratories ORDER BY campus_id, id")) {
+                while (result.next()) labs.add(new Lab(result.getInt(1), result.getInt(2), result.getString(3), result.getString(4), result.getBoolean(5)));
             }
             Map<Long, List<Application>> applications = new LinkedHashMap<>();
             try (Statement statement = connection.createStatement();
@@ -227,21 +253,207 @@ public final class WorkspaceApi {
             List<Report> reports = new ArrayList<>();
             boolean student = user.role().equals("student");
             String sql = """
-                SELECT r.id, r.lab_id, r.number, r.title, r.description, r.category, r.status,
-                       r.student_id, u.name, r.remarks, r.created_at
+                SELECT r.id, r.lab_id, r.campus_id, r.lab_name, r.campus_name, r.number,
+                       r.title, r.description, r.category, r.status, r.student_id, u.name,
+                       r.remarks, r.created_at
                 FROM reports r JOIN users u ON r.student_id = u.id
                 """ + (student ? "WHERE r.student_id = ? " : "") + "ORDER BY r.id DESC";
             try (PreparedStatement query = connection.prepareStatement(sql)) {
                 if (student) query.setString(1, user.id());
                 try (ResultSet result = query.executeQuery()) {
-                    while (result.next()) reports.add(new Report(result.getLong(1), result.getInt(2), result.getString(3),
-                        result.getString(4), result.getString(5), result.getString(6), result.getString(7), result.getString(8),
-                        result.getString(9), result.getString(10), result.getTimestamp(11).toInstant().toString()));
+                    while (result.next()) {
+                        int labId = result.getInt(2);
+                        Integer savedLabId = result.wasNull() ? null : labId;
+                        int campusId = result.getInt(3);
+                        Integer savedCampusId = result.wasNull() ? null : campusId;
+                        reports.add(new Report(result.getLong(1), savedLabId, savedCampusId, result.getString(4),
+                            result.getString(5), result.getString(6), result.getString(7), result.getString(8),
+                            result.getString(9), result.getString(10), result.getString(11), result.getString(12),
+                            result.getString(13), result.getTimestamp(14).toInstant().toString()));
+                    }
+                }
+            }
+            List<MaintenanceContact> maintenanceContacts = new ArrayList<>();
+            try (Statement statement = connection.createStatement();
+                 ResultSet result = statement.executeQuery(
+                     "SELECT id, name, phone, facebook_url, instagram_url, other_social_url, available FROM maintenance_contacts ORDER BY available DESC, name")) {
+                while (result.next()) {
+                    maintenanceContacts.add(new MaintenanceContact(result.getLong(1), result.getString(2),
+                        result.getString(3), result.getString(4), result.getString(5), result.getString(6),
+                        result.getBoolean(7)));
                 }
             }
             connection.commit();
-            ctx.json(Map.of("laboratories", labs, "computers", computers, "reports", reports));
+            ctx.json(Map.of("campuses", campuses, "laboratories", labs, "computers", computers,
+                "reports", reports, "maintenanceContacts", maintenanceContacts));
         }
+    }
+
+    private static MaintenanceContactInput maintenanceContactInput(Context ctx) {
+        MaintenanceContactInput request = body(ctx, MaintenanceContactInput.class);
+        String name = field(request.name(), 90, "Enter a maintenance person's name.");
+        String phone = field(request.phone(), 24, "Enter a valid phone number.");
+        long phoneDigits = phone.chars().filter(Character::isDigit).count();
+        if (!phone.matches("[0-9+().\\- ]{7,24}") || phoneDigits < 7 || phoneDigits > 15) {
+            throw new Problem(400, "Use a phone number with 7 to 15 digits.");
+        }
+        return new MaintenanceContactInput(name, phone,
+            optionalHttpsUrl(request.facebookUrl(), "Facebook"),
+            optionalHttpsUrl(request.instagramUrl(), "Instagram"),
+            optionalHttpsUrl(request.otherSocialUrl(), "Other social"), request.available());
+    }
+
+    private static String optionalHttpsUrl(String value, String label) {
+        String url = value == null ? "" : value.strip();
+        if (url.length() > 255) throw new Problem(400, label + " link must be 255 characters or fewer.");
+        if (url.isEmpty()) return url;
+        try {
+            URI parsed = new URI(url);
+            if (!"https".equalsIgnoreCase(parsed.getScheme()) || parsed.getHost() == null || parsed.getUserInfo() != null) {
+                throw new Problem(400, label + " link must be a valid HTTPS URL.");
+            }
+        } catch (URISyntaxException error) {
+            throw new Problem(400, label + " link must be a valid HTTPS URL.");
+        }
+        return url;
+    }
+
+    private static void createMaintenanceContact(Context ctx) throws SQLException {
+        requireUser(ctx, "staff");
+        MaintenanceContactInput request = maintenanceContactInput(ctx);
+        try (Connection connection = Database.getConnection();
+             PreparedStatement insert = connection.prepareStatement(
+                 "INSERT INTO maintenance_contacts (name, phone, facebook_url, instagram_url, other_social_url, available) VALUES (?, ?, ?, ?, ?, ?)",
+                 Statement.RETURN_GENERATED_KEYS)) {
+            insert.setString(1, request.name());
+            insert.setString(2, request.phone());
+            insert.setString(3, request.facebookUrl());
+            insert.setString(4, request.instagramUrl());
+            insert.setString(5, request.otherSocialUrl());
+            insert.setBoolean(6, request.available());
+            insert.executeUpdate();
+            ctx.status(201).json(Map.of("id", generatedId(insert)));
+        }
+    }
+
+    private static void updateMaintenanceContact(Context ctx) throws SQLException {
+        requireUser(ctx, "staff");
+        MaintenanceContactInput request = maintenanceContactInput(ctx);
+        long contactId = id(ctx.pathParam("id"));
+        try (Connection connection = Database.getConnection();
+             PreparedStatement update = connection.prepareStatement(
+                 "UPDATE maintenance_contacts SET name = ?, phone = ?, facebook_url = ?, instagram_url = ?, other_social_url = ?, available = ? WHERE id = ?")) {
+            update.setString(1, request.name());
+            update.setString(2, request.phone());
+            update.setString(3, request.facebookUrl());
+            update.setString(4, request.instagramUrl());
+            update.setString(5, request.otherSocialUrl());
+            update.setBoolean(6, request.available());
+            update.setLong(7, contactId);
+            if (update.executeUpdate() == 0) {
+                try (PreparedStatement exists = connection.prepareStatement("SELECT 1 FROM maintenance_contacts WHERE id = ?")) {
+                    exists.setLong(1, contactId);
+                    try (ResultSet result = exists.executeQuery()) {
+                        if (!result.next()) throw new Problem(404, "Maintenance contact not found.");
+                    }
+                }
+            }
+        }
+        ctx.json(Map.of());
+    }
+
+    private static void removeMaintenanceContact(Context ctx) throws SQLException {
+        requireUser(ctx, "staff");
+        try (Connection connection = Database.getConnection();
+             PreparedStatement delete = connection.prepareStatement("DELETE FROM maintenance_contacts WHERE id = ?")) {
+            delete.setLong(1, id(ctx.pathParam("id")));
+            if (delete.executeUpdate() == 0) throw new Problem(404, "Maintenance contact not found.");
+        }
+        ctx.json(Map.of());
+    }
+
+    private static void createCampus(Context ctx) throws SQLException {
+        requireUser(ctx, "staff");
+        CampusInput request = body(ctx, CampusInput.class);
+        String name = field(request.name(), 90, "Enter a campus name.");
+        try (Connection connection = Database.getConnection();
+             PreparedStatement insert = connection.prepareStatement("INSERT INTO campuses (name) VALUES (?)", Statement.RETURN_GENERATED_KEYS)) {
+            insert.setString(1, name);
+            insert.executeUpdate();
+            ctx.status(201).json(Map.of("id", generatedId(insert)));
+        } catch (SQLException error) {
+            if (error.getErrorCode() == 1062) throw new Problem(409, "A campus with this name already exists.");
+            throw error;
+        }
+    }
+
+    private static void removeCampus(Context ctx) throws SQLException {
+        requireUser(ctx, "staff");
+        try (Connection connection = Database.getConnection();
+             PreparedStatement delete = connection.prepareStatement("DELETE FROM campuses WHERE id = ?")) {
+            delete.setLong(1, id(ctx.pathParam("id")));
+            if (delete.executeUpdate() == 0) throw new Problem(404, "Campus not found.");
+        } catch (SQLException error) {
+            if (error.getErrorCode() == 1451) throw new Problem(409, "Remove the campus laboratories before deleting this campus.");
+            throw error;
+        }
+        ctx.json(Map.of());
+    }
+
+    private static void updateCampus(Context ctx) throws SQLException {
+        requireUser(ctx, "staff");
+        CampusInput request = body(ctx, CampusInput.class);
+        String name = field(request.name(), 90, "Enter a campus name.");
+        long campusId = id(ctx.pathParam("id"));
+        try (Connection connection = Database.getConnection();
+             PreparedStatement update = connection.prepareStatement("UPDATE campuses SET name = ? WHERE id = ?")) {
+            update.setString(1, name);
+            update.setLong(2, campusId);
+            if (update.executeUpdate() == 0) {
+                try (PreparedStatement exists = connection.prepareStatement("SELECT 1 FROM campuses WHERE id = ?")) {
+                    exists.setLong(1, campusId);
+                    try (ResultSet result = exists.executeQuery()) {
+                        if (!result.next()) throw new Problem(404, "Campus not found.");
+                    }
+                }
+            }
+        } catch (SQLException error) {
+            if (error.getErrorCode() == 1062) throw new Problem(409, "A campus with this name already exists.");
+            throw error;
+        }
+        ctx.json(Map.of());
+    }
+
+    private static void createLaboratory(Context ctx) throws SQLException {
+        requireUser(ctx, "staff");
+        LaboratoryInput request = body(ctx, LaboratoryInput.class);
+        String name = field(request.name(), 90, "Enter a laboratory name.");
+        String location = field(request.location(), 100, "Enter a laboratory location.");
+        try (Connection connection = Database.getConnection();
+             PreparedStatement insert = connection.prepareStatement(
+                 "INSERT INTO laboratories (campus_id, name, location, maintenance) VALUES (?, ?, ?, ?)",
+                 Statement.RETURN_GENERATED_KEYS)) {
+            insert.setInt(1, request.campusId());
+            insert.setString(2, name);
+            insert.setString(3, location);
+            insert.setBoolean(4, request.maintenance());
+            insert.executeUpdate();
+            ctx.status(201).json(Map.of("id", generatedId(insert)));
+        } catch (SQLException error) {
+            if (error.getErrorCode() == 1452) throw new Problem(400, "Choose an existing campus.");
+            if (error.getErrorCode() == 1062) throw new Problem(409, "A laboratory with this name already exists in the campus.");
+            throw error;
+        }
+    }
+
+    private static void removeLaboratory(Context ctx) throws SQLException {
+        requireUser(ctx, "staff");
+        try (Connection connection = Database.getConnection();
+             PreparedStatement delete = connection.prepareStatement("DELETE FROM laboratories WHERE id = ?")) {
+            delete.setLong(1, id(ctx.pathParam("id")));
+            if (delete.executeUpdate() == 0) throw new Problem(404, "Laboratory not found.");
+        }
+        ctx.json(Map.of());
     }
 
     private static void submitIssue(Context ctx) throws SQLException {
@@ -252,8 +464,10 @@ public final class WorkspaceApi {
         String title = description.lines().findFirst().orElse(description);
         int titleEnd = title.offsetByCodePoints(0, Math.min(75, title.codePointCount(0, title.length())));
         String sql = """
-            INSERT INTO reports (lab_id, number, student_id, title, description, category)
-            SELECT lab_id, number, ?, ?, ?, ? FROM computers WHERE id = ?
+            INSERT INTO reports (lab_id, campus_id, lab_name, campus_name, number, student_id, title, description, category)
+            SELECT l.id, l.campus_id, l.name, c.name, pc.number, ?, ?, ?, ?
+            FROM computers pc JOIN laboratories l ON l.id = pc.lab_id
+            JOIN campuses c ON c.id = l.campus_id WHERE pc.id = ?
             """;
         try (Connection connection = Database.getConnection();
              PreparedStatement insert = connection.prepareStatement(sql, Statement.RETURN_GENERATED_KEYS)) {

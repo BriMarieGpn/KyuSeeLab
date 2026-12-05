@@ -2,11 +2,14 @@
 USE KyuSeeLab;
 START TRANSACTION;
 
-INSERT INTO laboratories (id, name, location, maintenance) VALUES
-    (1,'Computer Laboratory 1','Main Building · 2nd floor',FALSE),
-    (2,'Computer Laboratory 2','Main Building · 2nd floor',FALSE),
-    (3,'Computer Laboratory 3','Main Building · 3rd floor',FALSE),
-    (4,'Computer Laboratory 4','Main Building · 3rd floor',TRUE);
+INSERT INTO campuses (id, name) VALUES
+    (1,'Main Campus');
+
+INSERT INTO laboratories (id, campus_id, name, location, maintenance) VALUES
+    (1,1,'Computer Laboratory 1','Main Building · 2nd floor',FALSE),
+    (2,1,'Computer Laboratory 2','Main Building · 2nd floor',FALSE),
+    (3,1,'Computer Laboratory 3','Main Building · 3rd floor',FALSE),
+    (4,1,'Computer Laboratory 4','Main Building · 3rd floor',TRUE);
 
 INSERT INTO computers (lab_id, number, status, specs) VALUES
     (1,'PC-01','Available','Intel Core i5 · 16 GB RAM · 512 GB SSD · Windows 11'),
