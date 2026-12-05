@@ -25,6 +25,10 @@ SOURCE sql/seed_inventory.sql;
 
 Run the seed script once on a fresh KyuSeeLab database. It loads four sample labs and 96 sample workstations so the demo has data to explore. Skip that script if your database already has an inventory.
 
+For a database created with an earlier KyuSeeLab version, back it up and run `sql/migrate_campuses.sql` once. Do not rerun `schema.sql` or the seed script for this upgrade. The migration places existing laboratories in **Main Campus** and keeps existing issue reports.
+
+For an existing database, run `sql/migrate_maintenance_contacts.sql` once if you have not created the directory yet. If you already ran its earlier version with a single `social_info` field, run `sql/migrate_maintenance_social_links.sql` once to split it into Facebook, Instagram, and other social links. Fresh databases receive the updated table from `sql/schema.sql`.
+
 Then run the SQL below in the same administrator connection. Replace `<choose-a-unique-password>` with your own database application password. You will enter this password again in step 3.
 
 ```sql
@@ -42,7 +46,6 @@ Run the commands for your operating system in the **project terminal**. Keep tha
 
 ```powershell
 $env:DB_URL = 'jdbc:mysql://127.0.0.1:3306/KyuSeeLab'
-$env:DB_USER = 'kyuseelab_app'
 $env:DB_PASSWORD = [System.Net.NetworkCredential]::new('', (Read-Host 'MySQL application password' -AsSecureString)).Password
 ```
 
@@ -50,7 +53,6 @@ $env:DB_PASSWORD = [System.Net.NetworkCredential]::new('', (Read-Host 'MySQL app
 
 ```bash
 export DB_URL='jdbc:mysql://127.0.0.1:3306/KyuSeeLab'
-export DB_USER='kyuseelab_app'
 read -r -s -p 'MySQL application password: ' DB_PASSWORD
 printf '\n'
 export DB_PASSWORD
@@ -85,10 +87,10 @@ If you already created that account, reuse its credentials or choose a different
 
 1. In the same project terminal, run `mvn compile exec:java` and leave the terminal open. Wait for Javalin to print the localhost address.
 2. Open [KyuSeeLab](http://127.0.0.1:7070) in a browser. Check [API health](http://127.0.0.1:7070/api/health) for `"status":"ok"` to verify the database connection.
-3. Select **Student** and click **Create a student account**. Use an unused sample ID in the format `24-12345`, a name, a program, and a password of at least 8 characters. Sign in with the ID and password you chose.
-4. From **Laboratory map**, select a workstation, open **View PC details**, and choose **Report an issue**. Submit a sample description.
-5. Sign out, select **Lab personnel**, and sign in with the staff account you created. Open **Issue reports**, select the report, mark it **Resolved**, and save an update. You can also explore **PC & applications**.
-6. Sign back in as the student to see the report status and remarks on the dashboard.
+3. Select **Student** and click **Create a student account**. Use an unused sample ID in the format `25-0579`, a name, a program, and a password of at least 8 characters. Sign in with the ID and password you chose.
+4. Choose a campus from **Check campus**, then open **Laboratory map**, select a workstation, open **View PC details**, and choose **Report an issue**. Submit a sample description.
+5. Sign out, select **Lab personnel**, and sign in with the staff account you created. Open **Issue reports**, select the report, mark it **Resolved**, and save an update. **Campus & labs** lets staff add/edit/delete campuses and add/delete laboratories; deleting a laboratory removes its computers but keeps issue history. **Maintenance contacts** lets staff add, edit, remove, and mark maintenance personnel available or unavailable.
+6. Sign back in as the student to see the report status and remarks on the dashboard, and use **Maintenance contacts** to call or open Facebook, Instagram, and other social links for available personnel.
 
 ## 6. Close and restart the system
 

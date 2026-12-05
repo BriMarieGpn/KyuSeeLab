@@ -121,9 +121,10 @@ button, input, select, textarea { font: inherit; }
 .profile { margin-top: auto; padding-block: 2.5rem clamp(1rem, 9vw, 10rem); overflow-wrap: anywhere; }
 .profile p { margin-bottom: .65rem; }
 .profile .btn { width: min(100%, 10.5rem); }
-.workspace-context { display: flex; flex-wrap: wrap; justify-content: space-between; gap: .5rem; max-width: 33rem; margin-bottom: 1.65rem; }
+.workspace-context { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .5rem 1rem; max-width: 42rem; margin-bottom: 1.65rem; }
+.workspace-context .field { width: min(100%, 19rem); min-height: 3rem; margin: 0; padding: .4rem .85rem; }
 .view-heading { margin-bottom: 1.5rem; }
-.workspace main > :is(.panel, .split, .lab-grid, .metric-grid) { margin-bottom: 1.55rem; }
+.workspace main > :is(.panel, .split, .lab-grid, .metric-grid, .campus-management) { margin-bottom: 1.55rem; }
 .metric-grid, .lab-grid, .split { display: grid; gap: 1rem; }
 .metric-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 .lab-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1.5rem; }
@@ -148,6 +149,13 @@ button.report-row:hover, .report-row[aria-pressed="true"] { background: #ffffff1
 .report-line { display: flex; align-items: baseline; flex-wrap: wrap; gap: .3rem 1.3rem; }
 .report-line strong { font-weight: 600; }
 .inventory-heading { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: .35rem 1rem; max-width: 54rem; }
+.campus-actions { margin-bottom: 1.1rem; }
+.campus-management { display: grid; gap: 1rem; }
+.campus-card-heading { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .5rem 1rem; margin-bottom: 1rem; }
+.campus-card-heading h2 { margin: 0; }
+.campus-card-heading .actions, .campus-lab .btn { margin: 0; }
+.campus-labs { display: grid; gap: .65rem; }
+.campus-lab { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .65rem 1rem; }
 .inventory-list .report-row { display: flex; padding-block: .65rem; }
 .records { width: 100%; max-width: 45rem; font-size: .92rem; }
 .records :is(th, td) { padding: 1rem .65rem 1rem 0; white-space: nowrap; }

@@ -9,18 +9,18 @@ import java.sql.DriverManager;
 import java.sql.SQLException;
 
 public class Database {
+    private static final String USERNAME = "kyuseelab_app";
 
     public static Connection getConnection() throws SQLException {
         String url = System.getenv("DB_URL");
-        String username = System.getenv("DB_USER");
         String password = System.getenv("DB_PASSWORD");
 
-        if (url == null || username == null || password == null) {
+        if (url == null || password == null) {
             throw new IllegalStateException(
-                "Set DB_URL, DB_USER, and DB_PASSWORD, then restart NetBeans."
+                "Set DB_URL and DB_PASSWORD, then restart the application."
             );
         }
-        return DriverManager.getConnection(url, username, password);
+        return DriverManager.getConnection(url, USERNAME, password);
     }
 }
 
