@@ -15,9 +15,11 @@ public class Database {
         String username = System.getenv("DB_USER");
         String password = System.getenv("DB_PASSWORD");
 
-        if (url == null || username == null || password == null) {
+        if (url == null || url.isBlank()
+            || username == null || username.isBlank()
+            || password == null || password.isBlank()) {
             throw new IllegalStateException(
-                "Set DB_URL, DB_USER, and DB_PASSWORD, then restart NetBeans."
+                "Set DB_URL, DB_USER, and DB_PASSWORD, then restart KyuSeeLab."
             );
         }
         return DriverManager.getConnection(url, username, password);

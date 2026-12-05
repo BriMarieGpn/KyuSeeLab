@@ -18,7 +18,7 @@ import java.util.Map;
 public class KyuSeeLab {
     public static void main(String[] args) {
         String portValue = System.getenv("KYUSEELAB_PORT");
-        int port = portValue == null ? 7070 : Integer.parseInt(portValue);
+        int port = parsePort(portValue);
         Javalin app = Javalin.create(config -> {
 
             config.staticFiles.add(files -> {
@@ -61,5 +61,16 @@ public class KyuSeeLab {
         });
 
         app.start("127.0.0.1", port);
+    }
+
+    private static int parsePort(String value) {
+        if (value == null || value.isBlank()) return 7070;
+        try {
+            int port = Integer.parseInt(value.trim());
+            if (port >= 1 && port <= 65535) return port;
+        } catch (NumberFormatException ignored) {}
+        throw new IllegalArgumentException(
+            "KYUSEELAB_PORT must be a whole number from 1 to 65535."
+        );
     }
 }
